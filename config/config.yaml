@@ -1,0 +1,143 @@
+project:
+  name: sis-mlops
+  seed: 42
+
+paths:
+  raw_dir: datasets/raw
+  interim_dir: datasets/interim
+  processed_dir: datasets/processed
+  synthetic_dir: datasets/synthetic
+  models_dir: models
+  registry_dir: models/registry
+  experiments_dir: experiments
+  reports_dir: reports
+  eda_dir: reports/eda
+  evaluation_dir: reports/evaluation
+  predictions_dir: reports/predictions
+  monitoring_dir: reports/monitoring
+  logs_dir: logs
+
+data:
+  source: local  # "minio" | "local"
+  minio_bucket: analitica-datos
+  minio_prefix: silver/sis/
+  ignore_filenames:
+    - _SUCCESS
+    - _SUCCESS.json
+  silver_columns:
+    - ano
+    - mes
+    - region
+    - provincia
+    - ubigeo_distrito
+    - distrito
+    - cod_unidad_ejecutora
+    - desc_unidad_ejecutora
+    - cod_ipress
+    - ipress
+    - nivel_eess
+    - plan_seguro
+    - cod_servicio
+    - desc_servicio
+    - sexo
+    - grupo_edad
+    - atenciones
+    - _anio_origen
+    - _semestre_origen
+    - _archivo_origen
+    - _archivo_interno
+  ingest_columns:
+    - ano
+    - mes
+    - region
+    - nivel_eess
+    - sexo
+    - grupo_edad
+    - atenciones
+  group_columns:
+    - ano
+    - mes
+    - region
+    - nivel_eess
+    - sexo
+    - grupo_edad
+  series_key:
+    - region
+    - nivel_eess
+  target_column: atenciones
+  valid_niveles:
+    - "0"
+    - "I"
+    - "II"
+    - "III"
+  min_year: 2017
+  max_year: 2030
+
+validation:
+  max_null_ratio: 0.05
+  min_series_count: 1
+  min_months_coverage: 18
+  allow_negative_target: false
+
+preprocessing:
+  drop_incomplete_last_month: true
+  incomplete_month_ratio_threshold: 0.50
+  outlier_iqr_multiplier: 3.0
+  min_series_months: 12
+  fill_missing_months_value: 0.0
+
+features:
+  lags: [1, 2, 3, 6, 12]
+  rolling_windows: [3, 6, 12]
+  ewm_alpha: 0.3
+  categorical_columns:
+    - region
+    - nivel_eess
+  drop_na_after_features: true
+
+split:
+  val_months: 6
+  test_months: 6
+  cv_n_splits: 4
+  cv_val_months: 3
+
+model:
+  algorithm: xgboost  # "xgboost" | "random_forest"
+  early_stopping_rounds: 50
+  retrain_full_history: true
+  primary_metric: wape
+  exclude_niveles_in_core_metrics:
+    - "0"
+
+registry:
+  champion_alias: champion
+  min_improvement_ratio: 0.0
+  enable_mlflow: false
+  mlflow_experiment_name: sis-mlops-forecasting
+  mlflow_model_name: sis-atenciones-forecaster
+
+inference:
+  default_horizon: 3
+  max_horizon: 24
+  clip_negative_predictions: true
+
+monitoring:
+  psi_warning_threshold: 0.10
+  psi_critical_threshold: 0.25
+  ks_pvalue_threshold: 0.05
+  wape_degradation_threshold: 0.15
+  reference_window_months: 12
+  current_window_months: 6
+  monitored_features:
+    - lag_1
+    - lag_12
+    - rolling_mean_3
+    - rolling_mean_12
+    - ewm_mean
+    - momentum
+
+api:
+  title: SIS MLOps Forecasting API
+  version: 0.1.0
+  host: 0.0.0.0
+  port: 8010

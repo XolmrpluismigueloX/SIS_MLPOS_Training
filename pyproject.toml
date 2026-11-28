@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sis-mlops"
+version = "0.1.0"
+description = "Pronostico de atenciones mensuales del Seguro Integral de Salud (SIS) con aprendizaje supervisado y practicas MLOps."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Equipo Gestion de Ingenieria de Datos 2026-II" }]
+dependencies = [
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "pyarrow>=15.0.0",
+    "scikit-learn>=1.5.0",
+    "xgboost>=2.1.0",
+    "scipy>=1.13.0",
+    "optuna>=3.6.0",
+    "joblib>=1.4.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "PyYAML>=6.0.1",
+    "typer>=0.12.0",
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.30.0",
+    "matplotlib>=3.9.0",
+    "minio>=7.2.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+mlflow = [
+    "mlflow>=2.14.0",
+    "boto3>=1.34.0",
+]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-cov>=5.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.5.0",
+    "mypy>=1.10.0",
+    "types-PyYAML>=6.0.12",
+    "pre-commit>=3.7.0",
+]
+
+[project.scripts]
+sis-mlops = "sis_mlops.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

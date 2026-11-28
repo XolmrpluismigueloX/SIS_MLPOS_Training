@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+
+# Tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Secrets
+.env
+
+# Generated data, artifacts and logs (tracked by DVC or runtime)
+datasets/raw/*
+!datasets/raw/.gitkeep
+datasets/interim/*
+!datasets/interim/.gitkeep
+datasets/processed/*
+!datasets/processed/.gitkeep
+datasets/synthetic/*
+!datasets/synthetic/.gitkeep
+models/*
+!models/.gitkeep
+!models/registry/
+models/registry/*
+!models/registry/.gitkeep
+experiments/*
+!experiments/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

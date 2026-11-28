@@ -1,0 +1,77 @@
+stages:
+  ingest:
+    cmd: python main.py ingest
+    deps:
+      - src/sis_mlops/data/ingestion.py
+      - src/sis_mlops/data/minio_client.py
+      - config/config.yaml
+    outs:
+      - datasets/raw/atenciones_ingested.parquet
+
+  validate:
+    cmd: python main.py validate
+    deps:
+      - datasets/raw/atenciones_ingested.parquet
+      - src/sis_mlops/data/validation.py
+      - config/config.yaml
+    metrics:
+      - reports/validation_report.json:
+          cache: false
+
+  preprocess:
+    cmd: python main.py preprocess
+    deps:
+      - datasets/raw/atenciones_ingested.parquet
+      - src/sis_mlops/data/preprocessing.py
+      - config/config.yaml
+    outs:
+      - datasets/interim/atenciones_monthly.parquet
+
+  eda:
+    cmd: python main.py eda
+    deps:
+      - datasets/interim/atenciones_monthly.parquet
+      - src/sis_mlops/data/eda.py
+    outs:
+      - reports/eda
+
+  features:
+    cmd: python main.py features
+    deps:
+      - datasets/interim/atenciones_monthly.parquet
+      - src/sis_mlops/features/feature_engineering.py
+      - config/config.yaml
+    outs:
+      - datasets/processed/features.parquet
+
+  train:
+    cmd: python main.py train
+    deps:
+      - datasets/processed/features.parquet
+      - src/sis_mlops/training/trainer.py
+      - config/config.yaml
+      - config/hyperparameters.yaml
+    outs:
+      - models/latest_model.joblib
+      - models/latest_model.ubj
+      - reports/evaluation/holdout_predictions.parquet
+
+  evaluate:
+    cmd: python main.py evaluate
+    deps:
+      - reports/evaluation/holdout_predictions.parquet
+      - src/sis_mlops/training/evaluator.py
+    metrics:
+      - reports/evaluation/evaluation_report.json:
+          cache: false
+    outs:
+      - reports/evaluation/series_metrics.csv
+
+  register:
+    cmd: python main.py register
+    deps:
+      - models/latest_model.joblib
+      - reports/evaluation/evaluation_report.json
+      - src/sis_mlops/persistence/model_registry.py
+    outs:
+      - models/registry/registry.json

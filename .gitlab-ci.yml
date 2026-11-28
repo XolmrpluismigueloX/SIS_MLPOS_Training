@@ -1,0 +1,58 @@
+stages:
+  - lint
+  - test
+  - build
+  - deploy
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  paths:
+    - .cache/pip
+
+lint:
+  stage: lint
+  image: python:3.11-slim
+  script:
+    - pip install -e ".[dev]"
+    - ruff check src tests main.py
+    - mypy --config-file pyproject.toml src
+
+test:
+  stage: test
+  image: python:3.11-slim
+  script:
+    - pip install -e ".[dev]"
+    - pytest -v --cov=sis_mlops
+
+build:
+  stage: build
+  image: docker:26.1
+  services:
+    - docker:26.1-dind
+  only:
+    - main
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$CI_REGISTRY_IMAGE:latest" .
+
+deploy_contabo:
+  stage: deploy
+  image: alpine:3.20
+  when: manual
+  only:
+    - main
+  before_script:
+    - apk add --no-cache openssh-client
+    - mkdir -p ~/.ssh
+    - echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh "$DEPLOY_USER@$DEPLOY_HOST" "
+        cd /u01/sis-mlops &&
+        git pull origin main &&
+        docker compose build api &&
+        docker compose up -d api
+      "

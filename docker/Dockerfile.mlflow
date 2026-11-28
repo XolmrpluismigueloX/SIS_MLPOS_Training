@@ -1,0 +1,18 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN pip install --upgrade pip \
+    && pip install "mlflow>=2.14.0" "boto3>=1.34.0" \
+    && groupadd --gid 1000 mlflow \
+    && useradd --uid 1000 --gid mlflow --create-home mlflow
+
+WORKDIR /mlflow
+RUN chown -R mlflow:mlflow /mlflow
+USER mlflow
+
+EXPOSE 5000
+
+CMD ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--default-artifact-root", "s3://analitica-datos/mlflow-artifacts"]
