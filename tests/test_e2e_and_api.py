@@ -61,6 +61,21 @@ def test_end_to_end_training_inference_monitoring_and_api(
     assert r_reload.status_code == 200
     assert r_reload.json()["status"] == "reloaded"
 
+    r_dash = client.get("/dashboard")
+    assert r_dash.status_code == 200
+    assert "SIS MLOps" in r_dash.text
+
+    r_series = client.get("/series")
+    assert r_series.status_code == 200
+    assert "ANCASH" in r_series.json()["regions"]
+
+    r_hist = client.get("/history", params={"region": "Áncash", "nivel_eess": "I", "months": 6})
+    assert r_hist.status_code == 200
+    assert len(r_hist.json()["points"]) == 6
+
+    r_img = client.get("/reports/eda/national_trend.png")
+    assert r_img.status_code == 200
+
 
 def test_api_key_authentication_when_configured(
     synthetic_silver_dir: Path,

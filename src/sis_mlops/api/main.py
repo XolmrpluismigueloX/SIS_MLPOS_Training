@@ -6,8 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
+from sis_mlops.api.dashboard import DASHBOARD_HTML
 from sis_mlops.api.schemas import (
     HealthResponse,
     ModelInfoResponse,
@@ -16,6 +19,7 @@ from sis_mlops.api.schemas import (
     PredictResponse,
     ReloadResponse,
 )
+from sis_mlops.data.preprocessing import normalize_text
 from sis_mlops.exceptions import InferenceError, ModelNotFoundError
 from sis_mlops.inference.predictor import RecursiveForecaster
 from sis_mlops.logging_config import get_logger, setup_logging
@@ -75,12 +79,59 @@ def create_app(
     )
     app.state.model_state = state
 
+    cfg.paths.reports_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/reports", StaticFiles(directory=str(cfg.paths.reports_dir)), name="reports")
+
     def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
         if env.api_key and x_api_key != env.api_key:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="API key invalida o ausente.",
             )
+
+    @app.get("/dashboard", response_class=HTMLResponse, tags=["ui"])
+    def dashboard() -> HTMLResponse:
+        return HTMLResponse(content=DASHBOARD_HTML)
+
+    @app.get("/series", dependencies=[Depends(verify_api_key)], tags=["inference"])
+    def list_series() -> dict[str, list[str]]:
+        if state.history_df is None:
+            history_path = Path(cfg.paths.interim_dir) / "atenciones_monthly.parquet"
+            if history_path.exists():
+                state.history_df = pd.read_parquet(history_path)
+        if state.history_df is None or state.history_df.empty:
+            return {"regions": [], "niveles": []}
+        regions = sorted(state.history_df["region"].astype(str).unique().tolist())
+        niveles = sorted(state.history_df["nivel_eess"].astype(str).unique().tolist())
+        return {"regions": regions, "niveles": niveles}
+
+    @app.get("/history", dependencies=[Depends(verify_api_key)], tags=["inference"])
+    def series_history(
+        region: str = Query(..., description="Region a consultar."),
+        nivel_eess: str = Query(..., description="Nivel EESS a consultar."),
+        months: int = Query(default=24, ge=1, le=120),
+    ) -> dict[str, Any]:
+        if state.history_df is None:
+            history_path = Path(cfg.paths.interim_dir) / "atenciones_monthly.parquet"
+            if history_path.exists():
+                state.history_df = pd.read_parquet(history_path)
+        if state.history_df is None or state.history_df.empty:
+            return {"region": region, "nivel_eess": nivel_eess, "points": []}
+        norm_r = normalize_text(region)
+        norm_n = normalize_text(nivel_eess)
+        sub = state.history_df[
+            (state.history_df["region"].astype(str) == norm_r)
+            & (state.history_df["nivel_eess"].astype(str) == norm_n)
+        ].sort_values("periodo")
+        sub = sub.tail(months)
+        points = [
+            {
+                "periodo": pd.Timestamp(row["periodo"]).strftime("%Y-%m-%d"),
+                "atenciones": round(float(row[cfg.data.target_column]), 2),
+            }
+            for _, row in sub.iterrows()
+        ]
+        return {"region": norm_r, "nivel_eess": norm_n, "points": points}
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
