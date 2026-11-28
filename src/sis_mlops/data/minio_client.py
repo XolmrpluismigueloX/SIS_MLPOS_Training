@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import unicodedata
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -100,9 +101,10 @@ class MinioParquetRepository:
         raw_bytes = self._storage.get_object_bytes(self.bucket, identifier)
         buffer = io.BytesIO(raw_bytes)
         parquet_file = pq.ParquetFile(buffer)
-        selected_cols = _filter_available_columns(parquet_file.schema_arrow.names, columns)
+        selected_cols, rename_map = _resolve_columns(parquet_file.schema_arrow.names, columns)
         table = parquet_file.read(columns=selected_cols)
-        return table.to_pandas()
+        df = table.to_pandas()
+        return df.rename(columns=rename_map) if rename_map else df
 
 
 class LocalParquetRepository:
@@ -128,19 +130,41 @@ class LocalParquetRepository:
     def read_parquet(self, identifier: str, columns: list[str] | None = None) -> pd.DataFrame:
         path = Path(identifier)
         parquet_file = pq.ParquetFile(path)
-        selected_cols = _filter_available_columns(parquet_file.schema_arrow.names, columns)
+        selected_cols, rename_map = _resolve_columns(parquet_file.schema_arrow.names, columns)
         table = parquet_file.read(columns=selected_cols)
-        return table.to_pandas()
+        df = table.to_pandas()
+        return df.rename(columns=rename_map) if rename_map else df
 
 
-def _filter_available_columns(available: list[str], requested: list[str] | None) -> list[str] | None:
+def _normalize_column_name(name: str) -> str:
+    """Normaliza nombres de columnas (mayusculas/tildes/enie: AÑO -> ano, REGION -> region)."""
+    nfkd = unicodedata.normalize("NFKD", name.strip())
+    ascii_name = "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
+    if ascii_name == "anio":
+        return "ano"
+    return ascii_name
+
+
+def _resolve_columns(
+    available: list[str], requested: list[str] | None
+) -> tuple[list[str] | None, dict[str, str]]:
+    """Mapea columnas canonicas solicitadas a nombres reales del Parquet (case/accent-insensitive)."""
     if requested is None:
-        return None
-    available_set = set(available)
-    selected = [c for c in requested if c in available_set]
+        return None, {}
+    norm_to_physical = {_normalize_column_name(col): col for col in available}
+    selected: list[str] = []
+    rename_map: dict[str, str] = {}
+    for req in requested:
+        phys = norm_to_physical.get(_normalize_column_name(req))
+        if phys is not None:
+            selected.append(phys)
+            if phys != req:
+                rename_map[phys] = req
     if not selected:
-        raise DataIngestionError(f"Ninguna de las columnas solicitadas {requested} existe en el Parquet ({available}).")
-    return selected
+        raise DataIngestionError(
+            f"Ninguna de las columnas solicitadas {requested} existe en el Parquet ({available})."
+        )
+    return selected, rename_map
 
 
 def build_repository(

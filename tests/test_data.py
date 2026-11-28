@@ -121,3 +121,29 @@ def test_eda_generates_json_markdown_and_charts(
     assert (isolated_config.paths.eda_dir / "eda_summary.json").exists()
     assert (isolated_config.paths.eda_dir / "eda_report.md").exists()
     assert (isolated_config.paths.eda_dir / "national_trend.png").exists()
+
+
+def test_ingest_handles_uppercase_and_accented_parquet_columns(
+    tmp_path: Path, isolated_config: AppConfig, env_settings: EnvSettings
+) -> None:
+    upper_dir = tmp_path / "upper_silver"
+    upper_dir.mkdir(parents=True, exist_ok=True)
+    df_upper = pd.DataFrame(
+        {
+            "AÑO": ["2024", "2024"],
+            "MES": ["01", "01"],
+            "REGION": ["LIMA", "LIMA"],
+            "NIVEL_EESS": ["I", "I"],
+            "SEXO": ["FEMENINO", "FEMENINO"],
+            "GRUPO_EDAD": ["30-59", "30-59"],
+            "ATENCIONES": ["100", "250"],
+            "PROVINCIA": ["LIMA", "LIMA"],
+        }
+    )
+    df_upper.to_parquet(upper_dir / "OPENDATA_DS_01_2024.parquet", index=False)
+
+    repo = build_repository(isolated_config, env_settings, local_dir_override=upper_dir)
+    res = ingest_silver_data(repo, isolated_config)
+    ingested = pd.read_parquet(res.output_path)
+    assert list(ingested.columns) == isolated_config.data.ingest_columns
+    assert float(ingested["atenciones"].iloc[0]) == 350.0
